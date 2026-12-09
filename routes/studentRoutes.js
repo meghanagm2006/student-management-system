@@ -1,40 +1,54 @@
-const express = require('express');
-const {
-  getStudents,
-  getStudent,
-  createStudent,
-  replaceStudent,
-  patchStudent,
-  deleteStudent,
-  getStats,
-} = require('../controllers/studentController');
-const { protect, authorize } = require('../middleware/auth');
-const validate = require('../middleware/validate');
-const {
+
+const { body, param, query } = require('express-validator');
+
+const STUDENT_FIELDS = [
+  'name',
+  'rollNumber',
+  'email',
+  'phone',
+  'course',
+  'subjects',
+  'isActive',
+];
+
+const idParam = [
+  param('id').isMongoId().withMessage('Valid student ID is required'),
+];
+
+const createRules = [
+  body('name').trim().notEmpty().withMessage('Student name is required'),
+  body('rollNumber').trim().notEmpty().withMessage('Roll number is required'),
+  body('email').trim().isEmail().withMessage('Valid email is required').normalizeEmail(),
+  body('course').trim().notEmpty().withMessage('Course is required'),
+];
+
+const replaceRules = [
+  body('name').trim().notEmpty().withMessage('Student name is required'),
+  body('rollNumber').trim().notEmpty().withMessage('Roll number is required'),
+  body('email').trim().isEmail().withMessage('Valid email is required').normalizeEmail(),
+  body('course').trim().notEmpty().withMessage('Course is required'),
+];
+
+const patchRules = [
+  body('name').optional().trim().notEmpty(),
+  body('rollNumber').optional().trim().notEmpty(),
+  body('email').optional().trim().isEmail().normalizeEmail(),
+  body('phone').optional(),
+  body('course').optional().trim().notEmpty(),
+  body('subjects').optional().isArray(),
+  body('isActive').optional().isBoolean(),
+];
+
+const listQueryRules = [
+  query('page').optional().isInt({ min: 1 }),
+  query('limit').optional().isInt({ min: 1, max: 100 }),
+];
+
+module.exports = {
+  STUDENT_FIELDS,
   idParam,
   createRules,
   replaceRules,
   patchRules,
   listQueryRules,
-} = require('../validators/studentValidators');
-
-const router = express.Router();
-
-// Every student route requires a valid JWT
-router.use(protect);
-
-router.get('/stats', getStats); // must be declared before "/:id"
-
-router
-  .route('/')
-  .get(validate(listQueryRules), getStudents)
-  .post(validate(createRules), createStudent);
-
-router
-  .route('/:id')
-  .get(validate(idParam), getStudent)
-  .put(validate([...idParam, ...replaceRules]), replaceStudent)
-  .patch(validate([...idParam, ...patchRules]), patchStudent)
-  .delete(authorize('admin'), validate(idParam), deleteStudent);
-
-module.exports = router;
+};
