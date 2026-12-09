@@ -1,40 +1,50 @@
-/**
- * Entry point: loads config, connects to MongoDB, then starts the HTTP server.
- */
-const env = require('./src/config/env');
-const connectDB = require('./src/config/db');
-const app = require('./src/app');
+
+const env = require('./config/env');
+const connectDB = require('./config/db');
+const app = require('./app');
+
 const mongoose = require('mongoose');
 
-async function start() {
-  await connectDB();
+let server;
 
-  const server = app.listen(env.port, () => {
-    console.log(`🚀 API running in ${env.nodeEnv} mode on http://localhost:${env.port}`);
-    console.log(`   Health check: http://localhost:${env.port}/api/health`);
-  });
+const startServer = async () => {
+  try {
+    // Connect to MongoDB
+    await connectDB();
 
-  const shutdown = (signal) => {
-    console.log(`\n${signal} received. Shutting down gracefully...`);
-    server.close(async () => {
-      await mongoose.connection.close();
-      console.log('HTTP server and MongoDB connection closed.');
-      process.exit(0);
+    // Start Express server
+    server = app.listen(env.port, () => {
+      console.log(
+        `Server running in ${env.nodeEnv} mode on port ${env.port}`
+      );
     });
-  };
+  } catch (error) {
+    console.error('Failed to start server:', error.message);
+    process.exit(1);
+  }
+};
 
-  process.on('SIGINT', () => shutdown('SIGINT'));
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
+// Graceful shutdown
+const shutdown = async (signal) => {
+  console.log(`${signal} received. Shutting down server...`);
 
-  process.on('unhandledRejection', (err) => {
-    console.error('UNHANDLED REJECTION:', err);
-    server.close(() => process.exit(1));
-  });
-}
+  if (server) {
+    server.close(async () => {
+      try {
+        await mongoose.connection.close();
+        console.log('MongoDB connection closed.');
+        process.exit(0);
+      } catch (error) {
+        console.error('Error during shutdown:', error.message);
+        process.exit(1);
+      }
+    });
+  } else {
+    process.exit(0);
+  }
+};
 
-process.on('uncaughtException', (err) => {
-  console.error('UNCAUGHT EXCEPTION:', err);
-  process.exit(1);
-});
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
-start();
+startServer();
